@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 )
 
 var DefaultRequester = Requester{}
@@ -68,9 +69,7 @@ func ReceiveIntoWithError[S, E any](ctx context.Context, opts ...Option) (*http.
 
 	var failure E
 
-	merged := make([]Option, len(opts)+1)
-	copy(merged, opts)
-	merged[len(opts)] = OnError(&failure)
+	merged := slices.Concat(opts, []Option{OnError(&failure)})
 
 	resp, err := DefaultRequester.ReceiveWithContext(ctx, &success, merged...)
 

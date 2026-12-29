@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"os"
+	"slices"
 
 	"github.com/theopenlane/utils/rout"
 )
@@ -223,11 +224,6 @@ func ExpectCodes(codes ...int) Middleware {
 		return ExpectSuccessCode()
 	}
 
-	allowed := make(map[int]struct{}, len(codes))
-	for _, code := range codes {
-		allowed[code] = struct{}{}
-	}
-
 	return func(next Doer) Doer {
 		return DoerFunc(func(req *http.Request) (*http.Response, error) {
 			resp, err := next.Do(req)
@@ -235,7 +231,7 @@ func ExpectCodes(codes ...int) Middleware {
 				return resp, err
 			}
 
-			if _, ok := allowed[resp.StatusCode]; !ok {
+			if !slices.Contains(codes, resp.StatusCode) {
 				err = rout.HTTPErrorResponse(
 					fmt.Errorf("%w: server returned unexpected status code. expected one of: %v, received: %d",
 						ErrUnsuccessfulResponse,
