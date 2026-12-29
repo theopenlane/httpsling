@@ -271,23 +271,23 @@ func TestRequesterRequestContentLength(t *testing.T) {
 }
 
 func TestReceiveRestoresResponseBody(t *testing.T) {
-    ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        w.Header().Set(HeaderContentType, ContentTypeText)
-        w.WriteHeader(200)
-        w.Write([]byte("pong")) // nolint: errcheck
-    }))
-    defer ts.Close()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(HeaderContentType, ContentTypeText)
+		w.WriteHeader(200)
+		w.Write([]byte("pong")) // nolint: errcheck
+	}))
+	defer ts.Close()
 
-    var out string
-    resp, err := Receive(&out, Get(ts.URL))
-    require.NoError(t, err)
-    require.NotNil(t, resp)
+	var out string
+	resp, err := Receive(&out, Get(ts.URL))
+	require.NoError(t, err)
+	require.NotNil(t, resp)
 
-    b, err := io.ReadAll(resp.Body)
-    require.NoError(t, err)
-    assert.Equal(t, "pong", string(b))
+	b, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "pong", string(b))
 
-    resp.Body.Close()
+	resp.Body.Close()
 }
 
 func TestRequesterRequestGetBody(t *testing.T) {

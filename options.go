@@ -454,6 +454,15 @@ func Client(opts ...httpclient.Option) Option {
 	})
 }
 
+// ClientMiddleware wraps an http.Client's Transport with middleware, so apply it after any httpclient.TransportOption
+func ClientMiddleware(m ...Middleware) httpclient.Option {
+	return httpclient.OptionFunc(func(c *http.Client) error {
+		c.Transport = Transport(c.Transport, m...)
+
+		return nil
+	})
+}
+
 // Use appends middleware to Requester.Middleware
 func Use(m ...Middleware) Option {
 	return OptionFunc(func(r *Requester) error {

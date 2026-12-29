@@ -31,6 +31,104 @@ func Wrap(d Doer, m ...Middleware) Doer {
 	return d
 }
 
+// Transport wraps base with middleware in argument order, and middleware must clone a request before changing it
+func Transport(base http.RoundTripper, m ...Middleware) http.RoundTripper {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+
+	return RoundTripperFunc(Wrap(DoerFunc(base.RoundTrip), m...).Do)
+}
+
+// ForHost runs m only for requests to host and passes every other request through unchanged
+func ForHost(host string, m ...Middleware) Middleware {
+	return func(next Doer) Doer {
+		scoped := Wrap(next, m...)
+
+		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL == nil || req.URL.Host != host {
+				return next.Do(req)
+			}
+
+			return scoped.Do(req)
+		})
+	}
+}
+
+// SetHeader sets a header on a clone of each request
+func SetHeader(key, value string) Middleware {
+	return func(next Doer) Doer {
+		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			out := req.Clone(req.Context())
+			out.Header.Set(key, value)
+
+			return next.Do(out)
+		})
+	}
+}
+
+// SetHeaderFunc sets a header on a clone of each request to the value fn returns, skipping empty values
+func SetHeaderFunc(key string, fn func(req *http.Request) string) Middleware {
+	return func(next Doer) Doer {
+		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			value := fn(req)
+			if value == "" {
+				return next.Do(req)
+			}
+
+			out := req.Clone(req.Context())
+			out.Header.Set(key, value)
+
+			return next.Do(out)
+		})
+	}
+}
+
+// BearerToken sets a bearer Authorization header on a clone of each request
+func BearerToken(token string) Middleware {
+	return SetHeader(HeaderAuthorization, BearerAuthHeader+token)
+}
+
+// MaxResponseBytes fails reads of a response body past n bytes with ErrResponseTooLarge
+func MaxResponseBytes(n int64) Middleware {
+	return func(next Doer) Doer {
+		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			resp, err := next.Do(req)
+			if resp == nil || resp.Body == nil || resp.Body == http.NoBody || n < 0 {
+				return resp, err
+			}
+
+			resp.Body = &limitedBody{ReadCloser: resp.Body, reader: io.LimitReader(resp.Body, n+1), limit: n}
+
+			return resp, err
+		})
+	}
+}
+
+// limitedBody returns ErrResponseTooLarge once more than limit bytes are read
+type limitedBody struct {
+	io.ReadCloser
+	reader io.Reader
+	limit  int64
+	read   int64
+}
+
+// Read implements io.Reader
+func (b *limitedBody) Read(p []byte) (int, error) {
+	if b.read > b.limit {
+		return 0, ErrResponseTooLarge
+	}
+
+	n, err := b.reader.Read(p)
+	b.read += int64(n)
+
+	if b.read > b.limit {
+		return n - int(b.read-b.limit), ErrResponseTooLarge
+	}
+
+	return n, err
+}
+
 // Dump dumps requests and responses to a writer.  Just intended for debugging.
 func Dump(w io.Writer) Middleware {
 	return func(next Doer) Doer {
