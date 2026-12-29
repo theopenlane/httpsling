@@ -390,7 +390,7 @@ func TestTransportNilBase(t *testing.T) {
 
 	defer ts.Close()
 
-	client := &http.Client{Transport: Transport(nil, SetHeader("X-Test", "value"))}
+	client := &http.Client{Transport: Transport(nil, HeaderOptions(Header("X-Test", "value")))}
 
 	resp, err := client.Get(ts.URL)
 	require.NoError(t, err)
@@ -441,14 +441,14 @@ func TestForHost(t *testing.T) {
 	}
 }
 
-func TestSetHeaderClonesRequest(t *testing.T) {
+func TestHeaderMiddlewareClonesRequest(t *testing.T) {
 	var seen *http.Request
 
 	rt := Transport(RoundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		seen = req
 
 		return okRoundTripper(req)
-	}), SetHeader("X-Request-Id", "abc"), BearerToken("tok"), SetHeaderFunc("X-Client-Ip", clientIPHeader))
+	}), HeaderOptions(Header("X-Request-Id", "abc"), BearerAuth("tok"), AddHeader("X-Multi", "a"), AddHeader("X-Multi", "b")), SetHeaderFunc("X-Client-Ip", clientIPHeader))
 
 	req := httptest.NewRequest(http.MethodGet, "http://api.example.com/query", nil)
 	req.Header.Set("X-Client", "keep")
@@ -459,6 +459,7 @@ func TestSetHeaderClonesRequest(t *testing.T) {
 	assert.NotSame(t, req, seen)
 	assert.Equal(t, "abc", seen.Header.Get("X-Request-Id"))
 	assert.Equal(t, "Bearer tok", seen.Header.Get(HeaderAuthorization))
+	assert.Equal(t, []string{"a", "b"}, seen.Header.Values("X-Multi"))
 	assert.Equal(t, "10.0.0.1", seen.Header.Get("X-Client-Ip"))
 	assert.Equal(t, "keep", seen.Header.Get("X-Client"))
 	assert.Empty(t, req.Header.Get("X-Request-Id"))

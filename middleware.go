@@ -56,12 +56,21 @@ func ForHost(host string, m ...Middleware) Middleware {
 	}
 }
 
-// SetHeader sets a header on a clone of each request
-func SetHeader(key, value string) Middleware {
+// HeaderOptions sets the headers that header options such as Header or BearerAuth build on a clone of each request
+func HeaderOptions(opts ...Option) Middleware {
+	headers := &Requester{}
+	err := headers.Apply(opts...)
+
 	return func(next Doer) Doer {
 		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			if err != nil {
+				return nil, err
+			}
+
 			out := req.Clone(req.Context())
-			out.Header.Set(key, value)
+			for key, values := range headers.Header {
+				out.Header[key] = slices.Clone(values)
+			}
 
 			return next.Do(out)
 		})
@@ -83,11 +92,6 @@ func SetHeaderFunc(key string, fn func(req *http.Request) string) Middleware {
 			return next.Do(out)
 		})
 	}
-}
-
-// BearerToken sets a bearer Authorization header on a clone of each request
-func BearerToken(token string) Middleware {
-	return SetHeader(HeaderAuthorization, BearerAuthHeader+token)
 }
 
 // MaxResponseBytes fails reads of a response body past n bytes with ErrResponseTooLarge
