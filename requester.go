@@ -61,8 +61,8 @@ type Requester struct {
 // New returns a new Requester, applying all options
 func New(options ...Option) (*Requester, error) {
 	b := &Requester{}
-	err := b.Apply(options...)
 
+	err := b.Apply(options...)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +210,6 @@ func (r *Requester) getRequestBody() (body io.Reader, contentType string, _ erro
 		}
 
 		b, ct, err := marshaler.Marshal(r.Body)
-
 		if err != nil {
 			return nil, "", fmt.Errorf("error marshaling body: %w", err)
 		}
@@ -375,6 +374,7 @@ func (r *Requester) ReceiveTo(ctx context.Context, w io.Writer, opts ...Option) 
 	}
 
 	defer resp.Body.Close()
+
 	n, copyErr := io.Copy(w, resp.Body)
 
 	return resp, n, copyErr

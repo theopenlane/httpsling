@@ -2,6 +2,7 @@ package httpsling
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 )
@@ -65,9 +66,7 @@ func MockHandler(statusCode int, options ...Option) http.Handler {
 		}
 
 		h := writer.Header()
-		for key, value := range req.Header {
-			h[key] = value
-		}
+		maps.Copy(h, req.Header)
 
 		writer.WriteHeader(statusCode)
 
@@ -87,9 +86,7 @@ func ChannelHandler() (chan<- *http.Response, http.Handler) {
 		resp := <-input
 
 		h := writer.Header()
-		for key, value := range resp.Header {
-			h[key] = value
-		}
+		maps.Copy(h, resp.Header)
 
 		writer.WriteHeader(resp.StatusCode)
 

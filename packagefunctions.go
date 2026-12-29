@@ -41,6 +41,7 @@ func ReceiveWithContext(ctx context.Context, into any, opts ...Option) (*http.Re
 // ReceiveInto builds, sends and unmarshals into a typed value using the DefaultRequester.
 func ReceiveInto[T any](opts ...Option) (*http.Response, T, error) {
 	var out T
+
 	resp, err := DefaultRequester.ReceiveWithContext(context.Background(), &out, opts...)
 
 	return resp, out, err
@@ -49,6 +50,7 @@ func ReceiveInto[T any](opts ...Option) (*http.Response, T, error) {
 // ReceiveIntoWithContext does the same as ReceiveInto but with a context.
 func ReceiveIntoWithContext[T any](ctx context.Context, opts ...Option) (*http.Response, T, error) {
 	var out T
+
 	resp, err := DefaultRequester.ReceiveWithContext(ctx, &out, opts...)
 
 	return resp, out, err
