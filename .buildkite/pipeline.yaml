@@ -11,7 +11,7 @@ steps:
           - docker#v5.14.0:
               image: "golangci/golangci-lint:v2.15.0-alpine"
               always-pull: true
-              command: ["go", "tool", "task", "go:lint"]
+              command: ["go", "tool", "-modfile=tools.mod", "task", "go:lint"]
               environment:
                 - "GOTOOLCHAIN=auto"
       - label: ":golang: go test"
@@ -21,7 +21,7 @@ steps:
           - docker#v5.14.0:
               image: "golang:1.27-alpine"
               always-pull: true
-              command: ["go", "tool", "task", "go:test:cover"]
+              command: ["go", "tool", "-modfile=tools.mod", "task", "go:test:cover"]
               environment:
                 - "GOTOOLCHAIN=auto"
         artifact_paths: ["coverage.out"]
