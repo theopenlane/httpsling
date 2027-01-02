@@ -23,3 +23,11 @@ func (f DoerFunc) Apply(r *Requester) error {
 func (f DoerFunc) Do(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
+
+// RoundTripperFunc adapts a function to implement http.RoundTripper
+type RoundTripperFunc func(req *http.Request) (*http.Response, error)
+
+// RoundTrip implements the http.RoundTripper interface
+func (f RoundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}

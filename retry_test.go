@@ -138,7 +138,7 @@ func TestExponentialBackoff_Backoff(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var results [5]time.Duration
-			for i := 0; i < 5; i++ {
+			for i := range 5 {
 				results[i] = test.backoff.Backoff(i + 1)
 			}
 
@@ -512,7 +512,7 @@ func TestRetryShouldRetry(t *testing.T) {
 	assert.Equal(t, 3, count)
 	assert.Len(t, attempts, 3)
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		// attempts should be 1, 2, and 3
 		assert.Equal(t, i+1, attempts[i])
 

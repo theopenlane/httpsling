@@ -245,6 +245,35 @@ func TestAppendPath(t *testing.T) {
 	}
 }
 
+func TestAppendPath_Reuse(t *testing.T) {
+	cases := []struct {
+		name   string
+		append []string
+		out    string
+	}{
+		{
+			name:   "empty element",
+			append: []string{"", "blue"},
+			out:    "/users/blue",
+		},
+		{
+			name:   "trailing slash",
+			append: []string{"green/"},
+			out:    "/users/green/",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := MustNew(URL("/users"))
+			opt := AppendPath(tc.append...)
+
+			assert.Equal(t, tc.out, base.MustWith(opt).URL.String())
+			assert.Equal(t, tc.out, base.MustWith(opt).URL.String())
+		})
+	}
+}
+
 func TestMethod(t *testing.T) {
 	cases := []struct {
 		options        []Option
@@ -274,7 +303,7 @@ func TestAddHeader(t *testing.T) {
 	}{
 		{[]Option{AddHeader("authorization", "OAuth key=\"value\"")}, http.Header{"Authorization": {"OAuth key=\"value\""}}},
 		// header keys should be canonicalized
-		{[]Option{AddHeader("content-tYPE", "application/json"), AddHeader("User-AGENT", "requester")}, http.Header{"Content-Type": {"application/json"}, "User-Agent": {"requester"}}},
+		{[]Option{AddHeader("content-TYPE", "application/json"), AddHeader("User-AGENT", "requester")}, http.Header{"Content-Type": {"application/json"}, "User-Agent": {"requester"}}},
 		// values for existing keys should be appended
 		{[]Option{AddHeader("A", "B"), AddHeader("a", "c")}, http.Header{"A": {"B", "c"}}},
 	}

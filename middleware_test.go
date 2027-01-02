@@ -2,6 +2,7 @@ package httpsling
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	sdklog "log"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -342,4 +344,207 @@ func ExampleExpectCode() {
 	fmt.Println(err.Error())
 
 	defer resp.Body.Close()
+}
+
+type callRecorder struct {
+	calls []string
+}
+
+func (c *callRecorder) middleware(name string) Middleware {
+	return func(next Doer) Doer {
+		return DoerFunc(func(req *http.Request) (*http.Response, error) {
+			c.calls = append(c.calls, name)
+
+			return next.Do(req)
+		})
+	}
+}
+
+func okRoundTripper(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
+}
+
+func clientIPHeader(_ *http.Request) string {
+	return "10.0.0.1"
+}
+
+func emptyHeader(_ *http.Request) string {
+	return ""
+}
+
+func TestTransport(t *testing.T) {
+	rec := &callRecorder{}
+	rt := Transport(RoundTripperFunc(okRoundTripper), rec.middleware("first"), rec.middleware("second"), rec.middleware("third"))
+
+	req := httptest.NewRequest(http.MethodGet, "http://api.example.com/query", nil)
+	resp, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, []string{"first", "second", "third"}, rec.calls)
+}
+
+func TestTransportNilBase(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.Header.Get("X-Test"))) // nolint: errcheck
+	}))
+
+	defer ts.Close()
+
+	client := &http.Client{Transport: Transport(nil, HeaderOptions(Header("X-Test", "value")))}
+
+	resp, err := client.Get(ts.URL)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "value", string(body))
+}
+
+func TestClientMiddleware(t *testing.T) {
+	rec := &callRecorder{}
+	client := &http.Client{Transport: RoundTripperFunc(okRoundTripper)}
+
+	require.NoError(t, ClientMiddleware(rec.middleware("first"), rec.middleware("second")).Apply(client))
+
+	resp, err := client.Get("http://api.example.com/query")
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	assert.Equal(t, []string{"first", "second"}, rec.calls)
+}
+
+func TestForHost(t *testing.T) {
+	tests := []struct {
+		name   string
+		url    string
+		called bool
+	}{
+		{name: "matching host", url: "http://api.example.com/query", called: true},
+		{name: "other host", url: "http://storage.example.com/file", called: false},
+		{name: "host with port", url: "http://api.example.com:8080/query", called: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &callRecorder{}
+			rt := Transport(RoundTripperFunc(okRoundTripper), ForHost("api.example.com", rec.middleware("scoped")))
+
+			req := httptest.NewRequest(http.MethodGet, tc.url, nil)
+			resp, err := rt.RoundTrip(req)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, tc.called, len(rec.calls) == 1)
+		})
+	}
+}
+
+func TestHeaderMiddlewareClonesRequest(t *testing.T) {
+	var seen *http.Request
+
+	rt := Transport(RoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		seen = req
+
+		return okRoundTripper(req)
+	}), HeaderOptions(Header("X-Request-Id", "abc"), BearerAuth("tok"), AddHeader("X-Multi", "a"), AddHeader("X-Multi", "b")), SetHeaderFunc("X-Client-Ip", clientIPHeader))
+
+	req := httptest.NewRequest(http.MethodGet, "http://api.example.com/query", nil)
+	req.Header.Set("X-Client", "keep")
+
+	_, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+
+	assert.NotSame(t, req, seen)
+	assert.Equal(t, "abc", seen.Header.Get("X-Request-Id"))
+	assert.Equal(t, "Bearer tok", seen.Header.Get(HeaderAuthorization))
+	assert.Equal(t, []string{"a", "b"}, seen.Header.Values("X-Multi"))
+	assert.Equal(t, "10.0.0.1", seen.Header.Get("X-Client-Ip"))
+	assert.Equal(t, "keep", seen.Header.Get("X-Client"))
+	assert.Empty(t, req.Header.Get("X-Request-Id"))
+	assert.Empty(t, req.Header.Get(HeaderAuthorization))
+	assert.Empty(t, req.Header.Get("X-Client-Ip"))
+}
+
+func TestSetHeaderFuncSkipsEmpty(t *testing.T) {
+	var seen *http.Request
+
+	rt := Transport(RoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		seen = req
+
+		return okRoundTripper(req)
+	}), SetHeaderFunc("X-Client-Ip", emptyHeader))
+
+	req := httptest.NewRequest(http.MethodGet, "http://api.example.com/query", nil)
+
+	_, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	assert.Same(t, req, seen)
+	assert.Empty(t, seen.Header.Get("X-Client-Ip"))
+}
+
+func TestMaxResponseBytes(t *testing.T) {
+	tests := []struct {
+		name   string
+		size   int
+		tooBig bool
+	}{
+		{name: "under limit", size: 5},
+		{name: "at limit", size: 10},
+		{name: "one past limit", size: 11, tooBig: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := strings.Repeat("a", tc.size)
+
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Write([]byte(payload)) // nolint: errcheck
+			}))
+
+			defer ts.Close()
+
+			var out string
+
+			resp, err := Receive(&out, Get(ts.URL), MaxResponseBytes(10))
+			if tc.tooBig {
+				require.ErrorIs(t, err, ErrResponseTooLarge)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, payload, out)
+			}
+
+			defer resp.Body.Close()
+
+			buf := &bytes.Buffer{}
+
+			resp, n, err := MustNew(Get(ts.URL), MaxResponseBytes(10)).ReceiveTo(context.Background(), buf)
+			if tc.tooBig {
+				require.ErrorIs(t, err, ErrResponseTooLarge)
+				assert.Equal(t, int64(10), n)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, int64(tc.size), n)
+			}
+
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+			client := &http.Client{Transport: Transport(nil, MaxResponseBytes(10))}
+
+			resp, err = client.Get(ts.URL)
+			require.NoError(t, err)
+
+			defer resp.Body.Close()
+
+			body, err := io.ReadAll(resp.Body)
+			if tc.tooBig {
+				require.ErrorIs(t, err, ErrResponseTooLarge)
+				assert.Len(t, body, 10)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, payload, string(body))
+			}
+		})
+	}
 }

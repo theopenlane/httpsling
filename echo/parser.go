@@ -39,8 +39,7 @@ func NewFormParser(c echo.Context, options ...formstream.ParserOption) (*FormPar
 func (p *FormParser) Parse() error {
 	err := p.Parser.Parse(p.reader)
 
-	var httpErr *echo.HTTPError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := errors.AsType[*echo.HTTPError](err); ok {
 		return httpErr
 	}
 

@@ -35,7 +35,7 @@ func TestNewInspector(t *testing.T) {
 	ts.Config.Handler = i.Wrap(origHandler)
 
 	// run ten requests
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		Requester(ts).Receive(httpsling.Get("/test"))
 	}
 

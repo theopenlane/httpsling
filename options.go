@@ -259,8 +259,9 @@ func AppendPath(elements ...string) Option {
 			basePath = r.URL.EscapedPath()
 		}
 
-		trailingSlash := strings.HasSuffix(basePath, "/")
-		els := elements[:0]
+		var trailingSlash bool
+
+		els := []string{strings.TrimSuffix(basePath, "/")}
 
 		for _, e := range elements {
 			trailingSlash = strings.HasSuffix(e, "/")
@@ -272,10 +273,6 @@ func AppendPath(elements ...string) Option {
 				els = append(els, e)
 			}
 		}
-
-		els = append(els, "")
-		copy(els[1:], els)
-		els[0] = strings.TrimSuffix(basePath, "/")
 
 		newPath := strings.Join(els, "/")
 
@@ -449,6 +446,15 @@ func Client(opts ...httpclient.Option) Option {
 		}
 
 		b.Doer = c
+
+		return nil
+	})
+}
+
+// ClientMiddleware wraps an http.Client's Transport with middleware, so apply it after any httpclient.TransportOption
+func ClientMiddleware(m ...Middleware) httpclient.Option {
+	return httpclient.OptionFunc(func(c *http.Client) error {
+		c.Transport = Transport(c.Transport, m...)
 
 		return nil
 	})

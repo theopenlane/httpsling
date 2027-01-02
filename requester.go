@@ -61,8 +61,8 @@ type Requester struct {
 // New returns a new Requester, applying all options
 func New(options ...Option) (*Requester, error) {
 	b := &Requester{}
-	err := b.Apply(options...)
 
+	err := b.Apply(options...)
 	if err != nil {
 		return nil, err
 	}
@@ -78,38 +78,13 @@ func MustNew(options ...Option) *Requester {
 	return b
 }
 
-func cloneURL(url *url.URL) *url.URL {
-	if url == nil {
-		return nil
-	}
-
-	urlCopy := *url
-
-	return &urlCopy
-}
-
-func cloneValues(v url.Values) url.Values {
-	if v == nil {
-		return nil
-	}
-
-	v2 := make(url.Values, len(v))
-
-	for key, value := range v {
-		// deep copy slices to avoid aliasing
-		v2[key] = append([]string(nil), value...)
-	}
-
-	return v2
-}
-
 // Clone returns a deep copy of a Requester
 func (r *Requester) Clone() *Requester {
 	req := *r
 	req.Header = r.Header.Clone()
 	req.Trailer = r.Trailer.Clone()
-	req.URL = cloneURL(r.URL)
-	req.QueryParams = cloneValues(r.QueryParams)
+	req.URL = r.URL.Clone()
+	req.QueryParams = r.QueryParams.Clone()
 
 	return &req
 }
@@ -210,7 +185,6 @@ func (r *Requester) getRequestBody() (body io.Reader, contentType string, _ erro
 		}
 
 		b, ct, err := marshaler.Marshal(r.Body)
-
 		if err != nil {
 			return nil, "", fmt.Errorf("error marshaling body: %w", err)
 		}
@@ -269,9 +243,7 @@ func (r *Requester) Receive(into any, opts ...Option) (resp *http.Response, err 
 func (r *Requester) ReceiveWithContext(ctx context.Context, into any, opts ...Option) (resp *http.Response, err error) {
 	// if the first option is an Option, we need to copy those over and set into to nil
 	if opt, ok := into.(Option); ok {
-		opts = append(opts, nil)
-		copy(opts[1:], opts)
-		opts[0] = opt
+		opts = append([]Option{opt}, opts...)
 		into = nil
 	}
 
@@ -375,6 +347,7 @@ func (r *Requester) ReceiveTo(ctx context.Context, w io.Writer, opts ...Option) 
 	}
 
 	defer resp.Body.Close()
+
 	n, copyErr := io.Copy(w, resp.Body)
 
 	return resp, n, copyErr

@@ -21,10 +21,21 @@ func NoRedirects() Option {
 
 // MaxRedirects configures the max number of redirects the client will perform before giving up
 func MaxRedirects(m int) Option {
+	return CheckRedirects(m)
+}
+
+// CheckRedirects limits redirects to m, returning ErrMaxAttemptsExceeded past it, then runs each check on every hop
+func CheckRedirects(m int, checks ...func(req *http.Request, via []*http.Request) error) Option {
 	return OptionFunc(func(client *http.Client) error {
-		client.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			if len(via) >= m {
 				return ErrMaxAttemptsExceeded
+			}
+
+			for _, check := range checks {
+				if err := check(req, via); err != nil {
+					return err
+				}
 			}
 
 			return nil

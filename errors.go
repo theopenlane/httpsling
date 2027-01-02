@@ -13,4 +13,6 @@ var (
 	ErrNoFilesUploaded = errors.New("no uploadable files found in request")
 	// ErrUnsupportedMimeType is returned when the mime type is unsupported
 	ErrUnsupportedMimeType = errors.New("unsupported mime type")
+	// ErrResponseTooLarge is returned when a response body is larger than the configured limit
+	ErrResponseTooLarge = errors.New("response body too large")
 )

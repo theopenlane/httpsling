@@ -1,6 +1,4 @@
 env:
-  APP_NAME: ${BUILDKITE_PIPELINE_SLUG}
-  IMAGE_REPO: ghcr.io/theopenlane/${APP_NAME}
   SONAR_HOST: "https://sonarcloud.io"
 steps:
   - group: ":test_tube: Tests"
@@ -11,9 +9,9 @@ steps:
         cancel_on_build_failing: true
         plugins:
           - docker#v5.14.0:
-              image: "ghcr.io/theopenlane/build-image:latest"
+              image: "golangci/golangci-lint:v2.15.0-alpine"
               always-pull: true
-              command: ["task", "go:lint"]
+              command: ["go", "-C", "tools", "tool", "task", "--dir", "..", "go:lint"]
               environment:
                 - "GOTOOLCHAIN=auto"
       - label: ":golang: go test"
@@ -21,9 +19,9 @@ steps:
         cancel_on_build_failing: true
         plugins:
           - docker#v5.14.0:
-              image: "ghcr.io/theopenlane/build-image:latest"
+              image: "golang:1.27-alpine"
               always-pull: true
-              command: ["task", "go:test:cover"]
+              command: ["go", "-C", "tools", "tool", "task", "--dir", "..", "go:test:cover"]
               environment:
                 - "GOTOOLCHAIN=auto"
         artifact_paths: ["coverage.out"]
